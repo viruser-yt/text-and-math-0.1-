@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yazı & Formül Synth</title>
+<style>
+  :root {
+    --bg:#0a0c14; --panel:rgba(255,255,255,.04); --line:rgba(255,255,255,.09);
+    --text:#eef1f8; --mute:#8c95ad; --accent:#7c8cff; --accent2:#2de2c4; --danger:#ff5a76;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;
+    background:radial-gradient(900px 500px at 15% -10%,rgba(124,140,255,.18),transparent),
+               radial-gradient(800px 500px at 100% 0,rgba(45,226,196,.12),transparent),var(--bg);
+    display:flex;justify-content:center;padding:20px}
+  .app{width:100%;max-width:760px;display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;backdrop-filter:blur(8px)}
+  .head{display:flex;justify-content:space-between;align-items:center}
+  h1{font-size:19px;margin:0;font-weight:650}
+  .badge{font-size:12px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+  .badge.on{color:var(--accent2);border-color:rgba(45,226,196,.5);background:rgba(45,226,196,.08)}
+  canvas{width:100%;display:block;border-radius:12px;background:rgba(0,0,0,.28)}
+  #pattern{height:170px} #spec{height:64px;margin-top:10px}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .tabs{display:flex;gap:6px;margin-bottom:10px}
+  .tab{flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer;font-size:13px}
+  .tab.act{color:var(--text);background:rgba(124,140,255,.16);border-color:rgba(124,140,255,.5)}
+  textarea{width:100%;height:78px;resize:vertical;background:rgba(0,0,0,.3);color:var(--accent2);border:1px solid var(--line);
+    border-radius:12px;padding:12px;font:15px/1.5 ui-monospace,Consolas,monospace;outline:none}
+  .hint{font-size:12px;color:var(--mute);margin:7px 2px 0;min-height:16px}
+  .hint.err{color:var(--danger)}
+  .result{display:none;margin-top:10px;padding:12px 14px;border-radius:12px;font:600 18px ui-monospace,Consolas,monospace;
+    color:var(--text);background:rgba(124,140,255,.12);border:1px solid rgba(124,140,255,.4);word-break:break-word}
+  .result.show{display:block}
+  .result small{display:block;font:12px 'Segoe UI',sans-serif;color:var(--mute);margin-top:4px}
+  .hr{display:flex;gap:8px;align-items:center}
+  #dil{width:auto;padding:5px 8px}
+  .foot{text-align:center;font-size:12px;color:var(--mute);padding:4px 8px 12px}
+  .opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mute)}
+  .opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
+  .opts input{accent-color:var(--accent)}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:transparent;color:var(--text);border:1px solid var(--line);padding:7px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+  .chip:hover{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ctl{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .top{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+  .top b{color:var(--text);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+  select{width:100%;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px}
+  select option{background:#151826}
+  .actions{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px}
+  .btn{padding:13px;border:0;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--text);background:#232940}
+  .btn:disabled{opacity:.5;cursor:wait}
+  .play{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#07101a}
+  .stop{background:var(--danger)}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  @media(max-width:540px){.grid{grid-template-columns:1fr}.actions{grid-template-columns:1fr 1fr}.play{grid-column:1/-1}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="card head"><h1 id="baslik">Text & Formula Synth</h1><div class="hr"><select id="dil" aria-label="Language"></select><span class="badge" id="durum">…</span></div></div>
+
+  <div class="card">
+    <canvas id="pattern"></canvas>
+    <canvas id="spec"></canvas>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab act" id="tabMetin">Metin / Sayı</button>
+      <button class="tab" id="tabFormul">Formül</button>
+    </div>
+    <textarea id="metin" aria-label="Giriş"></textarea>
+    <div class="hint" id="hint"></div>
+    <div class="result" id="sonuc" aria-live="polite"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="otoCal" checked> Yazarken otomatik çal</label>
+      <label><input type="checkbox" id="ekle"> İşlem sonucunu ritme ekle</label>
+    </div>
+    <div class="presets" id="presets"></div>
+  </div>
+
+  <div class="card grid">
+    <div class="ctl"><div class="top"><span>Sub-bass</span><b id="bassVal"></b></div><input type="range" id="bass" min="0" max="150" value="80"></div>
+    <div class="ctl"><div class="top"><span>Tiz</span><b id="tizVal"></b></div><input type="range" id="tiz" min="0" max="150" value="75"></div>
+    <div class="ctl"><div class="top"><span>Yankı</span><b id="revVal"></b></div><input type="range" id="reverb" min="0" max="100" value="30"></div>
+    <div class="ctl"><div class="top"><span>Hız</span><b id="hizVal"></b></div><input type="range" id="hiz" min="0.5" max="4.5" step="0.1" value="2"></div>
+    <div class="ctl"><div class="top"><span>Ses seviyesi</span><b id="volVal"></b></div><input type="range" id="vol" min="0" max="100" value="80"></div>
+    <div class="ctl"><div class="top"><span>Ses karakteri</span></div>
+      <select id="timbre"><option value="0">Dengeli</option><option value="1">Yumuşak</option><option value="2">Parlak</option><option value="3">Sert</option></select></div>
+  </div>
+
+  <div class="card actions">
+    <button class="btn play" id="btnPlay">▶ Oynat</button>
+    <button class="btn stop" id="btnStop">■ Durdur</button>
+    <button class="btn" id="btnWav">⬇ WAV</button>
+    <button class="btn" id="btnPng">🖼 Görsel</button>
+  </div>
+  <footer class="foot"><span id="ai"></span> · MIT License</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ['#2a2f45','#ff6b6b','#2de2c4','#ffc857','#b28dff','#6ee7a0'];
+const NAMES = ['','Kick','Synth A','Hat','Synth B','Lead'];
+const TIMBRES = [[1,.45,.25],[1,.12,.03],[1,.6,.5,.35],[1,0,.33,0,.2]];
+const PRESETS = {
+  metin: [['Beat','11221122 11034411 11221155 33335555'],['Phonk / Trap','1035 1135 1035 3355'],
+          ['Synth','1242 1252 1424 1545'],['Hello','Hello world']],
+  formul: [['n % 6','n % 6'],['sin','sin(n/2)*2.5+2.5'],['n × 3','(n*3) % 6'],['chaos','floor(abs(sin(n*n))*6)']]
+};
+let mode = 'metin', ctx=null, kaynak=null, analyser=null, nodes=null, anim=null, startT=0, cur=[0], loopLen=1;
+
+// ---------- Giriş -> ritim ----------
+function hint(t, err){ $('hint').textContent=t; $('hint').classList.toggle('err',!!err); }
+
+function metniCevir(str){
+  const d=[];
+  for(const ch of str){
+    const k=ch.charCodeAt(0);
+    if(k>=48&&k<=57) d.push((k-48)%6);
+    else if(/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(ch)) d.push(k%5+1);
+    else if(ch===' '||ch==='\n') d.push(0);
+  }
+  return d;
+}
+const IZIN = new Set(['n','sin','cos','tan','abs','sqrt','floor','round','ceil','pow','min','max','PI','log']);
+function formulCevir(expr){
+  if(!/^[\w\s+\-*/%().,]*$/.test(expr)) throw new Error('Yalnızca sayı, n ve + - * / % ( ) kullan.');
+  for(const id of expr.match(/[A-Za-z_]\w*/g)||[]) if(!IZIN.has(id)) throw new Error('Bilinmeyen ifade: '+id);
+  const f=new Function('n','const{sin,cos,tan,abs,sqrt,floor,round,ceil,pow,min,max,PI,log}=Math;return('+expr+')');
+  const d=[];
+  for(let n=0;n<32;n++){
+    const v=Math.round(f(n));
+    if(!Number.isFinite(v)) throw new Error('n='+n+' için sonuç sayı değil.');
+    d.push(((v%6)+6)%6);
+  }
+  return d;
+}
+function sonuc(ana,alt){
+  const el=$('sonuc'); el.classList.toggle('show',!!ana);
+  el.innerHTML=''; if(!ana) return;
+  el.append(ana); if(alt){ const s=document.createElement('small'); s.textContent=alt; el.appendChild(s); }
+}
+function hesapla(s){
+  const t=s.trim().replace(/×/g,'*').replace(/÷/g,'/').replace(/\^/g,'**').replace(/,/g,'.');
+  if(!/^[\d\s+\-*/%().]+$/.test(t)||!/\d/.test(t)||!/[+\-*/%]/.test(t.replace(/^\s*-/,''))) return null;
+  try{ const v=new Function('return('+t+')')(); return (typeof v==='number'&&Number.isFinite(v))?+v.toFixed(10):null; }
+  catch(e){ return null; }
+}
+function oku(){
+  const s=$('metin').value;
+  try{
+    let d;
+    if(mode==='metin'){
+      d=metniCevir(s);
+      const h=hesapla(s);
+      if(h!==null){
+        sonuc(s.trim()+' = '+h, $('ekle').checked?T('added'):'');
+        if($('ekle').checked) d=d.concat(0,metniCevir(String(h).replace(/\D/g,'')));
+      } else sonuc('');
+    } else {
+      d = s.trim()?formulCevir(s):[];
+      sonuc(d.length?'n = 0…7  →  '+d.slice(0,8).join(', '):'');
+    }
+    if(!d.length){ hint(T('hint')); return [0]; }
+    hint(T('steps').replace('{n}',Math.min(d.length,64))); return d.slice(0,64);
+  }catch(e){ hint(T('err'),true); return null; }
+}
+
+// ---------- Ses üretimi ----------
+function sesUret(c, ritim, hiz, timbre){
+  const adim=0.5/hiz, tekrar=Math.max(1,Math.ceil(2/adim/ritim.length));
+  const toplam=ritim.length*tekrar*adim, sr=c.sampleRate, W=TIMBRES[timbre];
+  const buf=c.createBuffer(2,Math.floor(sr*toplam),sr), L=buf.getChannelData(0), R=buf.getChannelData(1);
+  const mod=(a,b)=>((a%b)+b)%b; let ph=0, env=0;
+  for(let i=0;i<L.length;i++){
+    const x=(i/sr)*hiz, f=mod(2*x,1), s=ritim[Math.floor(x*2)%ritim.length]; let y=null;
+    if(s===1&&f<.8) y=-13+21*Math.exp(-8*f);
+    else if(s===2&&f<.7) y=12+3*Math.floor(3*f/.7)+Math.floor(f/.7+1/3);
+    else if(s===3) y=-13+21*Math.exp(-9*mod(4*x,1));
+    else if(s===4&&f<.7) y=8+3*Math.floor(3*f/.7)+Math.floor(f/.7+1/3);
+    else if(s===5&&f<.75) y=7+6*Math.exp(-6*f)+2.5*Math.sin(170*Math.PI*f);
+    env+=(((s===1||s===3)?.65:(y!==null?.42:0))-env)*.018;
+    if(y!==null) ph+=2*Math.PI*((s===2||s===4||s===5)?220:110)*Math.pow(2,y/12)/sr;
+    ph%=2000*Math.PI;
+    let l,r;
+    if(s===1||s===3){ l=r=Math.sin(ph)+.45*Math.sin(ph*.5); }
+    else{ l=0;r=0; for(let k=0;k<W.length;k++){ l+=W[k]*Math.sin(ph*(k+1)+.1*k); r+=W[k]*Math.sin(ph*(k+1)+.15-.1*k); } }
+    L[i]=Math.tanh(env*l*1.4); R[i]=Math.tanh(env*r*1.4);
+  }
+  return {buf,toplam};
+}
+function yanki(c){
+  const n=Math.floor(c.sampleRate*1.2), imp=c.createBuffer(2,n,c.sampleRate);
+  for(let k=0;k<2;k++){const d=imp.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);}
+  const cv=c.createConvolver(); cv.buffer=imp; return cv;
+}
+function ayar(){ return {bass:+$('bass').value,tiz:+$('tiz').value,rev:+$('reverb').value,hiz:+$('hiz').value,vol:+$('vol').value,timbre:+$('timbre').value}; }
+function uygula(n,v){
+  n.bass.gain.value=(v.bass-50)*.4; n.tiz.gain.value=(v.tiz-50)*.4;
+  n.wet.gain.value=v.rev/100; n.dry.gain.value=1-v.rev/250; n.master.gain.value=v.vol/100;
+}
+function zincir(c,src,v,out){
+  const bass=c.createBiquadFilter(); bass.type='lowshelf'; bass.frequency.value=140;
+  const tiz=c.createBiquadFilter(); tiz.type='highshelf'; tiz.frequency.value=2800;
+  const cv=yanki(c), dry=c.createGain(), wet=c.createGain(), master=c.createGain(), comp=c.createDynamicsCompressor();
+  src.connect(bass); bass.connect(tiz); tiz.connect(dry); tiz.connect(cv); cv.connect(wet);
+  dry.connect(master); wet.connect(master); master.connect(comp); comp.connect(out);
+  const n={bass,tiz,dry,wet,master}; uygula(n,v); return n;
+}
+
+// ---------- Çalma ----------
+async function baslat(){
+  const r=oku(); if(!r) return;
+  durdur(true); cur=r;
+  const AC=window.AudioContext||window.webkitAudioContext; ctx=new AC(); await ctx.resume();
+  const v=ayar(), {buf,toplam}=sesUret(ctx,cur,v.hiz,v.timbre); loopLen=toplam;
+  kaynak=ctx.createBufferSource(); kaynak.buffer=buf; kaynak.loop=true;
+  analyser=ctx.createAnalyser(); analyser.fftSize=256; analyser.connect(ctx.destination);
+  nodes=zincir(ctx,kaynak,v,analyser); kaynak.start(); startT=ctx.currentTime;
+  durum('playing',true); ciz();
+}
+function durdur(sessiz){
+  cancelAnimationFrame(anim);
+  if(kaynak){try{kaynak.stop()}catch(e){} kaynak=null;}
+  if(ctx){ctx.close();ctx=null;} nodes=null; analyser=null;
+  if(!sessiz) durum('stopped',false);
+  cizPattern(-1); specTemizle();
+}
+let dk='ready'; function durum(k,on){ dk=k; $('durum').textContent=T(k); $('durum').classList.toggle('on',!!on); }
+
+// ---------- Görselleştirme ----------
+const pc=$('pattern'), pg=pc.getContext('2d'), sc=$('spec'), sg=sc.getContext('2d');
+function boyutla(){ const d=devicePixelRatio||1; for(const c of [pc,sc]){const r=c.getBoundingClientRect();c.width=r.width*d;c.height=r.height*d;} cizPattern(-1); }
+
+function desenCiz(g,W,H,data,play,pad){
+  const cols=Math.min(16,Math.max(data.length,1)), rows=Math.ceil(data.length/cols);
+  const cw=(W-pad*2)/cols, ch=(H-pad*2)/rows, gap=Math.max(2,cw*.08);
+  data.forEach((v,i)=>{
+    const x=pad+(i%cols)*cw, y=pad+Math.floor(i/cols)*ch, h=Math.max(ch-gap, 2);
+    const bh = v===0 ? 3 : h*(.3+.7*v/5);
+    g.globalAlpha = i===play ? 1 : .8;
+    g.fillStyle=COLORS[v];
+    g.beginPath(); g.roundRect(x+gap/2, y+h-bh+gap/2, cw-gap, bh, Math.min(6,cw/4)); g.fill();
+    if(i===play){ g.strokeStyle='#fff'; g.lineWidth=2; g.stroke(); }
+  });
+  g.globalAlpha=1;
+}
+function cizPattern(play){
+  pg.clearRect(0,0,pc.width,pc.height);
+  desenCiz(pg,pc.width,pc.height,cur,play,14*(devicePixelRatio||1));
+}
+function specTemizle(){ sg.clearRect(0,0,sc.width,sc.height); }
+function ciz(){
+  if(!analyser) return; anim=requestAnimationFrame(ciz);
+  const t=(ctx.currentTime-startT)%loopLen, step=Math.floor(t*ayar().hiz*2)%cur.length;
+  cizPattern(step);
+  const d=new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(d);
+  const W=sc.width,H=sc.height,n=64,bw=W/n; sg.clearRect(0,0,W,H);
+  for(let i=0;i<n;i++){ const h=d[Math.floor(i*d.length/n/1.6)]/255*H; sg.fillStyle=`hsl(${230-i*1.1},85%,65%)`; sg.fillRect(i*bw+1,H-h,bw-2,h); }
+}
+
+// ---------- Dışa aktarma ----------
+function indir(blob,ad){
+  const u=URL.createObjectURL(blob), a=document.createElement('a'); a.href=u; a.download=ad;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+function wavBlob(b){
+  const ch=b.numberOfChannels,len=b.length,sr=b.sampleRate,ab=new ArrayBuffer(44+len*ch*2),dv=new DataView(ab);
+  const w=(o,s)=>[...s].forEach((c,i)=>dv.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');dv.setUint32(4,36+len*ch*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);
+  dv.setUint16(22,ch,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*ch*2,true);dv.setUint16(32,ch*2,true);
+  dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,len*ch*2,true);
+  const D=[...Array(ch).keys()].map(c=>b.getChannelData(c)); let o=44;
+  for(let i=0;i<len;i++)for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,D[c][i]));dv.setInt16(o,s<0?s*32768:s*32767,true);o+=2;}
+  return new Blob([ab],{type:'audio/wav'});
+}
+async function wavIndir(){
+  const r=oku(); if(!r) return; const b=$('btnWav'); b.disabled=true; durum('…',false);
+  try{
+    const v=ayar(), sr=44100, tmp=new (window.AudioContext||window.webkitAudioContext)();
+    const {buf}=sesUret(tmp,r,v.hiz,v.timbre); tmp.close();
+    const off=new OfflineAudioContext(2,buf.length+sr,sr), src=off.createBufferSource(); src.buffer=buf;
+    zincir(off,src,v,off.destination); src.start();
+    indir(wavBlob(await off.startRendering()),'synth-beat.wav'); durum('✓',false);
+  }catch(e){console.error(e);durum('err',false);} finally{b.disabled=false;}
+}
+function pngIndir(){
+  const r=oku(); if(!r) return;
+  const W=1600,H=900,c=document.createElement('canvas'); c.width=W;c.height=H; const g=c.getContext('2d');
+  g.fillStyle='#0a0c14'; g.fillRect(0,0,W,H);
+  const gr=g.createLinearGradient(0,0,W,0); gr.addColorStop(0,'#7c8cff'); gr.addColorStop(1,'#2de2c4');
+  g.fillStyle=gr; g.fillRect(60,60,8,64);
+  g.fillStyle='#eef1f8'; g.font='600 44px Segoe UI, sans-serif'; g.fillText(T('title'),90,90);
+  g.fillStyle='#8c95ad'; g.font='26px Consolas, monospace';
+  const etiket=(mode==='formul'?'f(n) = ':'')+$('metin').value; g.fillText(etiket.length>70?etiket.slice(0,67)+'…':etiket,90,128);
+  desenCiz(g,W,H-340,r,-1,60);
+  g.font='22px Segoe UI, sans-serif'; let x=60;
+  NAMES.forEach((n,i)=>{ if(!n) return; g.fillStyle=COLORS[i]; g.fillRect(x,H-110,18,18); g.fillStyle='#8c95ad'; g.fillText(n,x+28,H-94); x+=g.measureText(n).width+80; });
+  c.toBlob(b=>indir(b,'synth-desen.png'));
+}
+
+// ---------- Arayüz ----------
+function etiketler(){
+  const v=ayar(); $('bassVal').textContent=v.bass+'%'; $('tizVal').textContent=v.tiz+'%';
+  $('revVal').textContent=v.rev+'%'; $('hizVal').textContent=v.hiz.toFixed(1)+'x'; $('volVal').textContent=v.vol+'%';
+  if(nodes) uygula(nodes,v);
+}
+let tm=null; const yenile=()=>{
+  clearTimeout(tm);
+  if(!kaynak && !$('otoCal').checked){ const r=oku(); if(r){cur=r;cizPattern(-1);} return; }
+  tm=setTimeout(baslat,350);
+};
+$('ekle').addEventListener('change',yenile);
+
+function modDegistir(m){
+  mode=m; $('tabMetin').classList.toggle('act',m==='metin'); $('tabFormul').classList.toggle('act',m==='formul');
+  $('metin').value = PRESETS[m][0][1];
+  $('metin').placeholder = m==='metin' ? T('phT') : 'f(n) = (n*3) % 6';
+  $('presets').innerHTML='';
+  PRESETS[m].forEach(([ad,val])=>{ const b=document.createElement('button'); b.className='chip'; b.textContent=ad;
+    b.onclick=()=>{ $('metin').value=val; baslat(); }; $('presets').appendChild(b); });
+  const t=document.createElement('button'); t.className='chip'; t.textContent=T('clear');
+  t.onclick=()=>{ $('metin').value=''; yenile(); }; $('presets').appendChild(t);
+  const r=oku(); if(r){cur=r;} cizPattern(-1);
+}
+
+
+['bass','tiz','reverb','vol'].forEach(id=>$(id).addEventListener('input',etiketler));
+$('hiz').addEventListener('input',()=>{etiketler();yenile();});
+$('timbre').addEventListener('change',yenile);
+$('metin').addEventListener('input',yenile);
+$('tabMetin').onclick=()=>modDegistir('metin'); $('tabFormul').onclick=()=>modDegistir('formul');
+$('btnPlay').onclick=baslat; $('btnStop').onclick=()=>durdur(); $('btnWav').onclick=wavIndir; $('btnPng').onclick=pngIndir;
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&e.target.tagName!=='TEXTAREA'&&e.target.tagName!=='SELECT'&&e.target.tagName!=='BUTTON'){ e.preventDefault(); kaynak?durdur():baslat(); }});
+addEventListener('resize',boyutla);
+
+// ---------- Diller / Languages ----------
+const KEYS=['title','ready','playing','stopped','err','tabT','tabF','phT','bass','treble','reverb','speed','volume','timbre','t0','t1','t2','t3','play','stop','wav','img','auto','addRes','clear','hint','steps','added','ai'];
+const LANGS={
+tr:['Türkçe',['Yazı & Formül Synth','Hazır','Çalıyor','Durduruldu','Geçersiz giriş','Metin / Sayı','Formül','Yazı veya 0–5 arası sayılar','Sub-bass','Tiz','Yankı','Hız','Ses seviyesi','Ses karakteri','Dengeli','Yumuşak','Parlak','Sert','Oynat','Durdur','WAV','Görsel','Yazarken otomatik çal','İşlem sonucunu ritme ekle','Temizle','0–5 arası sayı, harf ya da formül yaz.','{n} adım','Sonucun rakamları ritme eklendi.','Yapay zekâ yardımıyla geliştirilmiş açık kaynak bir projedir (Claude, Anthropic).']],
+en:['English',['Text & Formula Synth','Ready','Playing','Stopped','Invalid input','Text / Numbers','Formula','Text or numbers 0–5','Sub-bass','Treble','Reverb','Speed','Volume','Timbre','Balanced','Soft','Bright','Hard','Play','Stop','WAV','Image','Auto-play while typing','Append result to beat','Clear','Type digits 0–5, letters or a formula.','{n} steps','The result digits were added to the beat.','An open-source project built with AI assistance (Claude by Anthropic).']],
+de:['Deutsch',['Text- & Formel-Synth','Bereit','Spielt','Gestoppt','Ungültige Eingabe','Text / Zahlen','Formel','Text oder Zahlen 0–5','Sub-Bass','Höhen','Hall','Tempo','Lautstärke','Klangfarbe','Ausgewogen','Weich','Hell','Hart','Abspielen','Stopp','WAV','Bild','Beim Tippen automatisch spielen','Ergebnis an den Beat anhängen','Leeren','Ziffern 0–5, Buchstaben oder eine Formel eingeben.','{n} Schritte','Die Ziffern des Ergebnisses wurden angehängt.','Ein Open-Source-Projekt, mit KI-Unterstützung entwickelt (Claude von Anthropic).']],
+fr:['Français',['Synthé Texte & Formule','Prêt','Lecture','Arrêté','Saisie invalide','Texte / Nombres','Formule','Texte ou nombres 0–5','Sub-basse','Aigus','Réverbération','Vitesse','Volume','Timbre','Équilibré','Doux','Brillant','Dur','Jouer','Arrêter','WAV','Image','Lecture auto pendant la saisie','Ajouter le résultat au rythme','Effacer','Saisissez des chiffres 0–5, des lettres ou une formule.','{n} pas','Les chiffres du résultat ont été ajoutés.','Projet open source réalisé avec l’aide de l’IA (Claude, d’Anthropic).']],
+es:['Español',['Sintetizador de Texto y Fórmulas','Listo','Reproduciendo','Detenido','Entrada no válida','Texto / Números','Fórmula','Texto o números 0–5','Sub-bajo','Agudos','Reverberación','Velocidad','Volumen','Timbre','Equilibrado','Suave','Brillante','Duro','Reproducir','Detener','WAV','Imagen','Reproducir al escribir','Añadir resultado al ritmo','Borrar','Escribe dígitos 0–5, letras o una fórmula.','{n} pasos','Los dígitos del resultado se añadieron al ritmo.','Proyecto de código abierto creado con ayuda de IA (Claude, de Anthropic).']],
+it:['Italiano',['Synth Testo & Formule','Pronto','In riproduzione','Fermato','Input non valido','Testo / Numeri','Formula','Testo o numeri 0–5','Sub-basso','Acuti','Riverbero','Velocità','Volume','Timbro','Bilanciato','Morbido','Brillante','Duro','Riproduci','Ferma','WAV','Immagine','Riproduci mentre scrivi','Aggiungi il risultato al ritmo','Cancella','Scrivi cifre 0–5, lettere o una formula.','{n} passi','Le cifre del risultato sono state aggiunte.','Progetto open source realizzato con l’aiuto dell’IA (Claude di Anthropic).']],
+pt:['Português',['Sintetizador de Texto e Fórmulas','Pronto','Tocando','Parado','Entrada inválida','Texto / Números','Fórmula','Texto ou números 0–5','Sub-grave','Agudos','Reverberação','Velocidade','Volume','Timbre','Equilibrado','Suave','Brilhante','Duro','Tocar','Parar','WAV','Imagem','Tocar automaticamente ao digitar','Adicionar resultado ao ritmo','Limpar','Digite números 0–5, letras ou uma fórmula.','{n} passos','Os dígitos do resultado foram adicionados.','Projeto de código aberto feito com ajuda de IA (Claude, da Anthropic).']],
+nl:['Nederlands',['Tekst- & Formulesynth','Klaar','Speelt','Gestopt','Ongeldige invoer','Tekst / Getallen','Formule','Tekst of getallen 0–5','Sub-bas','Hoge tonen','Galm','Snelheid','Volume','Klankkleur','Gebalanceerd','Zacht','Helder','Hard','Afspelen','Stop','WAV','Afbeelding','Automatisch spelen tijdens typen','Resultaat aan beat toevoegen','Wissen','Typ cijfers 0–5, letters of een formule.','{n} stappen','De cijfers van het resultaat zijn toegevoegd.','Een open-sourceproject gemaakt met AI-hulp (Claude van Anthropic).']],
+pl:['Polski',['Syntezator tekstu i wzorów','Gotowe','Odtwarzanie','Zatrzymano','Nieprawidłowe dane','Tekst / Liczby','Wzór','Tekst lub liczby 0–5','Sub-bas','Wysokie tony','Pogłos','Szybkość','Głośność','Barwa','Zrównoważona','Miękka','Jasna','Twarda','Odtwórz','Stop','WAV','Obraz','Automatyczne odtwarzanie podczas pisania','Dodaj wynik do rytmu','Wyczyść','Wpisz cyfry 0–5, litery lub wzór.','Kroków: {n}','Cyfry wyniku dodano do rytmu.','Projekt open source stworzony z pomocą AI (Claude od Anthropic).']],
+cs:['Čeština',['Syntezátor textu a vzorců','Připraveno','Přehrává se','Zastaveno','Neplatný vstup','Text / Čísla','Vzorec','Text nebo čísla 0–5','Sub-bas','Výšky','Ozvěna','Rychlost','Hlasitost','Barva zvuku','Vyvážená','Jemná','Jasná','Tvrdá','Přehrát','Stop','WAV','Obrázek','Automaticky přehrávat při psaní','Přidat výsledek do rytmu','Vymazat','Zadejte číslice 0–5, písmena nebo vzorec.','Kroků: {n}','Číslice výsledku byly přidány do rytmu.','Open-source projekt vytvořený s pomocí AI (Claude od Anthropic).']],
+sv:['Svenska',['Text- & formelsynt','Redo','Spelar','Stoppad','Ogiltig inmatning','Text / Siffror','Formel','Text eller siffror 0–5','Sub-bas','Diskant','Eko','Hastighet','Volym','Klangfärg','Balanserad','Mjuk','Ljus','Hård','Spela','Stopp','WAV','Bild','Spela automatiskt vid skrivning','Lägg till resultat i rytmen','Rensa','Skriv siffror 0–5, bokstäver eller en formel.','{n} steg','Resultatets siffror lades till i rytmen.','Ett öppen källkod-projekt skapat med AI-hjälp (Claude från Anthropic).']],
+el:['Ελληνικά',['Synth Κειμένου & Τύπων','Έτοιμο','Αναπαραγωγή','Σταμάτησε','Μη έγκυρη είσοδος','Κείμενο / Αριθμοί','Τύπος','Κείμενο ή αριθμοί 0–5','Υπο-μπάσο','Πρίμα','Αντήχηση','Ταχύτητα','Ένταση','Χροιά','Ισορροπημένη','Απαλή','Φωτεινή','Σκληρή','Αναπαραγωγή','Διακοπή','WAV','Εικόνα','Αυτόματη αναπαραγωγή κατά την πληκτρολόγηση','Προσθήκη αποτελέσματος στον ρυθμό','Καθαρισμός','Γράψτε ψηφία 0–5, γράμματα ή τύπο.','{n} βήματα','Τα ψηφία του αποτελέσματος προστέθηκαν.','Έργο ανοιχτού κώδικα που δημιουργήθηκε με τη βοήθεια ΤΝ (Claude της Anthropic).']],
+ru:['Русский',['Синтезатор текста и формул','Готово','Играет','Остановлено','Неверный ввод','Текст / Числа','Формула','Текст или числа 0–5','Суббас','Высокие','Реверберация','Скорость','Громкость','Тембр','Сбалансированный','Мягкий','Яркий','Жёсткий','Играть','Стоп','WAV','Картинка','Автовоспроизведение при вводе','Добавить результат в ритм','Очистить','Введите цифры 0–5, буквы или формулу.','Шагов: {n}','Цифры результата добавлены в ритм.','Открытый проект, созданный с помощью ИИ (Claude от Anthropic).']],
+uk:['Українська',['Синтезатор тексту й формул','Готово','Відтворення','Зупинено','Неправильне введення','Текст / Числа','Формула','Текст або числа 0–5','Суббас','Високі','Реверберація','Швидкість','Гучність','Тембр','Збалансований','М’який','Яскравий','Жорсткий','Грати','Стоп','WAV','Зображення','Автовідтворення під час введення','Додати результат до ритму','Очистити','Введіть цифри 0–5, літери або формулу.','Кроків: {n}','Цифри результату додано до ритму.','Відкритий проєкт, створений за допомогою ШІ (Claude від Anthropic).']],
+ar:['العربية',['مُركِّب النص والصيغ','جاهز','قيد التشغيل','متوقف','إدخال غير صالح','نص / أرقام','صيغة','نص أو أرقام 0–5','باس منخفض','الترددات العالية','الصدى','السرعة','مستوى الصوت','الجرس','متوازن','ناعم','لامع','حاد','تشغيل','إيقاف','WAV','صورة','تشغيل تلقائي أثناء الكتابة','إضافة الناتج إلى الإيقاع','مسح','اكتب أرقامًا 0–5 أو حروفًا أو صيغة.','{n} خطوات','أُضيفت أرقام الناتج إلى الإيقاع.','مشروع مفتوح المصدر طُوِّر بمساعدة الذكاء الاصطناعي (Claude من Anthropic).']],
+hi:['हिन्दी',['टेक्स्ट और फ़ॉर्मूला सिंथ','तैयार','चल रहा है','रुका हुआ','अमान्य इनपुट','टेक्स्ट / संख्या','फ़ॉर्मूला','टेक्स्ट या 0–5 की संख्याएँ','सब-बास','तीव्र स्वर','रिवर्ब','गति','वॉल्यूम','टिम्बर','संतुलित','मुलायम','चमकदार','कठोर','चलाएँ','रोकें','WAV','चित्र','टाइप करते समय अपने-आप चलाएँ','परिणाम को बीट में जोड़ें','साफ़ करें','0–5 के अंक, अक्षर या फ़ॉर्मूला लिखें।','{n} स्टेप','परिणाम के अंक बीट में जोड़े गए।','AI (Anthropic का Claude) की मदद से बना ओपन-सोर्स प्रोजेक्ट।']],
+id:['Bahasa Indonesia',['Synth Teks & Rumus','Siap','Memutar','Berhenti','Input tidak valid','Teks / Angka','Rumus','Teks atau angka 0–5','Sub-bass','Treble','Gema','Kecepatan','Volume','Timbre','Seimbang','Lembut','Cerah','Keras','Putar','Berhenti','WAV','Gambar','Putar otomatis saat mengetik','Tambahkan hasil ke ritme','Hapus','Ketik angka 0–5, huruf, atau rumus.','{n} langkah','Angka hasil ditambahkan ke ritme.','Proyek sumber terbuka yang dibuat dengan bantuan AI (Claude dari Anthropic).']],
+vi:['Tiếng Việt',['Synth Văn bản & Công thức','Sẵn sàng','Đang phát','Đã dừng','Đầu vào không hợp lệ','Văn bản / Số','Công thức','Văn bản hoặc số 0–5','Siêu trầm','Âm cao','Vang','Tốc độ','Âm lượng','Âm sắc','Cân bằng','Mềm','Sáng','Cứng','Phát','Dừng','WAV','Hình ảnh','Tự phát khi gõ','Thêm kết quả vào nhịp','Xóa','Nhập số 0–5, chữ cái hoặc công thức.','{n} bước','Các chữ số của kết quả đã được thêm vào nhịp.','Dự án mã nguồn mở được tạo với sự hỗ trợ của AI (Claude của Anthropic).']],
+zh:['中文',['文字与公式合成器','就绪','播放中','已停止','输入无效','文字 / 数字','公式','文字或 0–5 的数字','超低音','高音','混响','速度','音量','音色','均衡','柔和','明亮','硬朗','播放','停止','WAV','图片','输入时自动播放','将结果加入节奏','清除','输入 0–5 的数字、字母或公式。','{n} 步','结果的数字已加入节奏。','借助 AI（Anthropic 的 Claude）开发的开源项目。']],
+ja:['日本語',['テキスト＆数式シンセ','準備完了','再生中','停止','入力が無効です','テキスト / 数字','数式','テキストまたは 0–5 の数字','サブベース','高音','リバーブ','スピード','音量','音色','バランス','ソフト','ブライト','ハード','再生','停止','WAV','画像','入力中に自動再生','計算結果をリズムに追加','クリア','0–5 の数字、文字、または数式を入力してください。','{n} ステップ','結果の数字をリズムに追加しました。','AI（Anthropic の Claude）の支援で作られたオープンソースプロジェクトです。']],
+ko:['한국어',['텍스트 & 수식 신스','준비됨','재생 중','정지됨','잘못된 입력','텍스트 / 숫자','수식','텍스트 또는 0–5 숫자','서브베이스','고음','리버브','속도','볼륨','음색','균형','부드러움','밝음','강함','재생','정지','WAV','이미지','입력 중 자동 재생','결과를 리듬에 추가','지우기','0–5 숫자, 글자 또는 수식을 입력하세요.','{n}스텝','결과 숫자가 리듬에 추가되었습니다.','AI(Anthropic의 Claude)의 도움으로 만든 오픈소스 프로젝트입니다.']]
+};
+let lang='en', D={};
+const T=k=>D[k]??k;
+function setD(){ D={}; KEYS.forEach((k,i)=>D[k]=LANGS[lang][1][i]); }
+function pickLang(){
+  let l=null; try{ l=localStorage.getItem('dil'); }catch(_){}
+  if(!LANGS[l]) l=(navigator.language||'en').slice(0,2).toLowerCase();
+  return LANGS[l]?l:'en';
+}
+function uygulaDil(){
+  document.documentElement.lang=lang; document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.title=T('title'); $('baslik').textContent=T('title');
+  $('tabMetin').textContent=T('tabT'); $('tabFormul').textContent=T('tabF');
+  const lab=(id,k)=>{ $(id).closest('.ctl').querySelector('.top span').textContent=T(k); };
+  lab('bass','bass'); lab('tiz','treble'); lab('reverb','reverb'); lab('hiz','speed'); lab('vol','volume'); lab('timbre','timbre');
+  [...$('timbre').options].forEach((o,i)=>o.textContent=T('t'+i));
+  $('btnPlay').textContent='▶ '+T('play'); $('btnStop').textContent='■ '+T('stop');
+  $('btnWav').textContent='⬇ '+T('wav'); $('btnPng').textContent='🖼 '+T('img');
+  $('otoCal').nextSibling.textContent=' '+T('auto'); $('ekle').nextSibling.textContent=' '+T('addRes');
+  $('ai').textContent=T('ai');
+  $('metin').placeholder = mode==='metin' ? T('phT') : 'f(n) = (n*3) % 6';
+  const ch=$('presets').lastChild; if(ch) ch.textContent=T('clear');
+  $('legend').innerHTML=NAMES.map((n,i)=>n?`<span><i style="background:${COLORS[i]}"></i>${n}</span>`:'').join('');
+  durum(dk,$('durum').classList.contains('on'));
+  oku();
+}
+$('dil').innerHTML=Object.entries(LANGS).map(([c,[n]])=>`<option value="${c}">${n}</option>`).join('');
+$('dil').addEventListener('change',e=>{
+  lang=e.target.value; setD(); uygulaDil();
+  try{ localStorage.setItem('dil',lang); }catch(_){}
+});
+lang=pickLang(); $('dil').value=lang; setD();
+etiketler(); modDegistir('metin'); uygulaDil(); boyutla();
+</script>
+</body>
+</html>
